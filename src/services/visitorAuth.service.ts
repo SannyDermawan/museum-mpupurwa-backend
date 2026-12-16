@@ -159,10 +159,10 @@ async function createAccount(email: string, profile: Omit<RegisterInput, "email"
   }
 }
 
-/** Mengirim OTP ke akun yang ada. Tidak membocorkan apakah emailnya terdaftar: hasilnya selalu sama bagi pemanggil. */
+/** Mengirim OTP ke akun yang ada. Email yang belum terdaftar ditolak (404) supaya aplikasi tidak pindah ke halaman kode. */
 export async function loginVisitor(email: string): Promise<OtpIssued> {
   const account = await findVisitorContactByEmail(email);
-  if (!account) return { sent: false };
+  if (!account) throw new VisitorAuthError(404, "Email belum terdaftar. Silakan daftar dulu.");
   return issueOtp(account, true);
 }
 

@@ -55,7 +55,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     if (!parsed.ok) return fail(res, 400, parsed.message);
 
     const issued = await loginVisitor(parsed.data.email);
-    // Jawabannya sama untuk email yang terdaftar maupun tidak, supaya orang tidak bisa menebak siapa saja yang terdaftar.
+    // Email yang belum terdaftar tidak sampai ke sini: loginVisitor melempar 404.
     return ok(res, otpResponse(parsed.data.email, issued), { message: "Jika email terdaftar, kode masuk sudah dikirim." });
   } catch (error) {
     return handleError(res, next, error);

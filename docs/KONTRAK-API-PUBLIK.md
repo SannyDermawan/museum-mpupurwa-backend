@@ -98,8 +98,8 @@ Mendaftar ulang dengan email yang **belum diverifikasi** diperbolehkan (data dip
 
 ### `POST /api/public/auth/login`  `{ "email": "..." }`
 
-Balasan 200 selalu berbentuk sama (`otpSent: true`), baik emailnya terdaftar atau tidak, supaya daftar pengguna tidak
-bisa ditebak. Jika emailnya tidak terdaftar, tidak ada kode yang dikirim; aplikasi akan melihatnya saat verifikasi gagal.
+Email terdaftar: balasan 200 (`otpSent: true`), juga saat kode diminta lagi sebelum 60 detik (tanpa mengirim kode baru).
+Email belum terdaftar: **404** `Email belum terdaftar. Silakan daftar dulu.`, tidak ada kode yang dikirim.
 
 ### `POST /api/public/auth/verify-otp`  `{ "email": "...", "code": "123456" }`
 
