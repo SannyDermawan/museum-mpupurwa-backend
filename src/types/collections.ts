@@ -12,6 +12,7 @@ export interface CollectionListItem {
   name: string;
   era: string;
   material: string | null;
+  photoUrl: string | null;
   statusMedia: CollectionMediaStatus;
 }
 
@@ -20,7 +21,6 @@ export interface CollectionDetail extends CollectionListItem {
   origin: string | null;
   dimensions: string | null;
   meaning: string | null;
-  photoUrl: string | null;
   videoUrl: string | null;
   pdfUrl: string | null;
 }

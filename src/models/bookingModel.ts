@@ -5,7 +5,25 @@ import { prisma } from "../config/db";
 
 export type BookingRecord = Prisma.BookingGetPayload<object>;
 
-export const listAllBookings = () => prisma.booking.findMany({ orderBy: { createdAt: "desc" } });
+export type BookingFilter = { query?: string; status?: BookingStatus };
+
+const filterWhere = ({ query, status }: BookingFilter): Prisma.BookingWhereInput => ({
+  status,
+  ...(query ? { OR: [{ institution: { contains: query } }, { contactName: { contains: query } }] } : {}),
+});
+
+export const countBookings = (filter: BookingFilter) => prisma.booking.count({ where: filterWhere(filter) });
+
+/** `id` ikut diurutkan supaya baris dengan waktu yang sama tidak muncul di dua halaman. */
+export const listBookingRows = (filter: BookingFilter, page: { skip?: number; take?: number }) =>
+  prisma.booking.findMany({
+    where: filterWhere(filter),
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    skip: page.skip,
+    take: page.take,
+  });
+
+export const groupBookingsByStatus = () => prisma.booking.groupBy({ by: ["status"], _count: { _all: true } });
 
 export const updateBookingStatus = (id: string, status: BookingStatus) =>
   prisma.booking.update({ where: { id }, data: { status } });

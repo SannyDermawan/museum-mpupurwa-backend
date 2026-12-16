@@ -1,19 +1,17 @@
 import type { Request, Response } from "express";
-import { authenticate } from "../services/auth.service";
+import { authenticate, requestPasswordReset, resetPassword as applyPasswordReset } from "../services/auth.service";
+import { MailError } from "../services/mailer";
 import { maskEmail } from "../lib/logger";
-import { bodyAsRecord, isNonEmptyString, isValidEmail, readText } from "../lib/validate";
 import { fail, ok } from "../utils/response";
 import { clearSessionCookie, createSessionToken, setSessionCookie } from "../utils/session";
+import { forgotPasswordSchema, loginSchema, resetPasswordSchema } from "../validations/auth";
+import { parseBody } from "../validations/common";
 
 // POST /api/auth/login   body: { email, password, remember? }
 export async function login(req: Request, res: Response) {
-  const body = bodyAsRecord(req.body);
-  const email = readText(body.email);
-  const password = typeof body.password === "string" ? body.password : "";
-  const remember = body.remember === true;
-
-  if (!email || !password) return fail(res, 400, "Email dan kata sandi wajib diisi.");
-  if (!isValidEmail(email)) return fail(res, 400, "Format email tidak valid.");
+  const parsed = parseBody(loginSchema, req.body);
+  if (!parsed.ok) return fail(res, 400, parsed.message);
+  const { email, password, remember } = parsed.data;
 
   const result = await authenticate(email, password);
   if (!result.ok) {
@@ -41,16 +39,33 @@ export function me(req: Request, res: Response) {
 }
 
 // POST /api/auth/forgot-password   body: { email }
-// UTS: no email is sent. The answer is the same for every well-formed address,
-// so the endpoint does not reveal which emails belong to admins.
-export function forgotPassword(req: Request, res: Response) {
-  const body = bodyAsRecord(req.body);
-  const email = readText(body.email);
+// The answer is the same for every well-formed address, so the endpoint does not reveal which emails belong to admins.
+export async function forgotPassword(req: Request, res: Response) {
+  const parsed = parseBody(forgotPasswordSchema, req.body);
+  if (!parsed.ok) return fail(res, 400, parsed.message);
 
-  if (!isNonEmptyString(email)) return fail(res, 400, "Email wajib diisi.");
-  if (!isValidEmail(email)) return fail(res, 400, "Format email tidak valid.");
-
+  try {
+    await requestPasswordReset(parsed.data.email);
+  } catch (error) {
+    if (error instanceof MailError) return fail(res, error.status, error.message);
+    throw error;
+  }
   return ok(res, null, {
-    message: "Tautan atur ulang sudah dikirim. Cek kotak masuk email kamu, tautannya berlaku 30 menit.",
+    message:
+      "Jika email itu terdaftar sebagai admin, tautan atur ulang sudah dikirim. Cek kotak masuk dan folder spam. Tautannya berlaku 30 menit.",
   });
+}
+
+// POST /api/auth/reset-password   body: { token, password }   (the token comes from the link in the email)
+export async function resetPassword(req: Request, res: Response) {
+  const parsed = parseBody(resetPasswordSchema, req.body);
+  if (!parsed.ok) return fail(res, 400, parsed.message);
+
+  const adminId = await applyPasswordReset(parsed.data.token, parsed.data.password);
+  if (!adminId) {
+    req.log.warn({ event: "password_reset_rejected" }, "Password reset link rejected");
+    return fail(res, 400, "Tautan sudah tidak berlaku. Minta tautan baru di halaman lupa kata sandi.");
+  }
+  req.log.info({ event: "password_reset", userId: adminId }, "Password reset");
+  return ok(res, null, { message: "Kata sandi berhasil diubah. Silakan masuk." });
 }

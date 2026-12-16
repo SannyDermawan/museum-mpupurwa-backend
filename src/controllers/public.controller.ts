@@ -12,8 +12,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { config } from "../config";
 import { verifyCheckinQr } from "../lib/checkinQr";
-import { PERSON_NAME_RULE, bodyAsRecord, isOneOf, isPersonName, isValidEmail, readText } from "../lib/validate";
-import { dateOnly, todayInMuseumTimezone } from "../services/dates";
+import { bodyAsRecord, readText } from "../lib/validate";
 import {
   findPublicBookings,
   findPublicCollection,
@@ -21,11 +20,10 @@ import {
   recordCheckIn,
   submitPublicBooking,
 } from "../services/publicApi.service";
+import type { EducationLevel } from "../types";
 import { fail, ok } from "../utils/response";
-
-const EDUCATION_LEVELS = ["Mahasiswa", "Pelajar", "Umum"] as const;
-const MIN_PARTICIPANTS = 2;
-const MAX_PARTICIPANTS = 500;
+import { parseBody } from "../validations/common";
+import { publicBookingSchema, publicVisitSchema } from "../validations/public";
 
 export async function listPublicCollections(_req: Request, res: Response, next: NextFunction) {
   try {
@@ -49,46 +47,10 @@ export async function getPublicCollection(req: Request, res: Response, next: Nex
 
 export async function createPublicBooking(req: Request, res: Response, next: NextFunction) {
   try {
-    const body = bodyAsRecord(req.body);
+    const parsed = parseBody(publicBookingSchema, req.body);
+    if (!parsed.ok) return fail(res, 400, parsed.message);
 
-    const institution = readText(body.institution);
-    if (!institution) return fail(res, 400, "Nama instansi wajib diisi.");
-    if (institution.length > 150) return fail(res, 400, "Nama instansi maksimal 150 karakter.");
-
-    const contactName = readText(body.contactName);
-    if (!contactName) return fail(res, 400, "Nama penanggung jawab wajib diisi.");
-    if (!isPersonName(contactName)) return fail(res, 400, `Nama penanggung jawab ${PERSON_NAME_RULE}`);
-    if (contactName.length > 100) return fail(res, 400, "Nama penanggung jawab maksimal 100 karakter.");
-
-    const phone = readText(body.phone);
-    if (!/^[0-9+\-\s]{8,20}$/.test(phone)) return fail(res, 400, "Nomor HP tidak valid.");
-
-    const participants = Number(body.participants);
-    if (!Number.isInteger(participants) || participants < MIN_PARTICIPANTS || participants > MAX_PARTICIPANTS) {
-      return fail(res, 400, `Jumlah peserta harus ${MIN_PARTICIPANTS} sampai ${MAX_PARTICIPANTS}.`);
-    }
-
-    const visitDate = readText(body.visitDate);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(visitDate) || Number.isNaN(dateOnly(visitDate).getTime())) {
-      return fail(res, 400, "Tanggal kunjungan harus berformat YYYY-MM-DD.");
-    }
-    if (visitDate < todayInMuseumTimezone()) return fail(res, 400, "Tanggal kunjungan tidak boleh sudah lewat.");
-
-    const email = readText(body.email);
-    if (email && !isValidEmail(email)) return fail(res, 400, "Format email tidak valid.");
-
-    const notes = readText(body.notes);
-    if (notes.length > 1000) return fail(res, 400, "Catatan maksimal 1000 karakter.");
-
-    const created = await submitPublicBooking({
-      institution,
-      contactName,
-      email: email || null,
-      phone,
-      visitDate,
-      participants,
-      notes: notes || null,
-    });
+    const created = await submitPublicBooking(parsed.data);
     return ok(res, created, { status: 201, message: "Pengajuan booking terkirim." });
   } catch (error) {
     return next(error);
@@ -127,40 +89,21 @@ export async function createPublicVisit(req: Request, res: Response, next: NextF
     // Pengunjung yang sudah login (token Bearer): identitasnya diambil dari akun, bukan dari isian aplikasi,
     // supaya check-in tidak bisa memakai nama orang lain, dan riwayatnya terhubung ke akun.
     const account = req.visitor;
-    let visitorName: string;
-    let domicile: string;
-    let institution: string;
-    let level: (typeof EDUCATION_LEVELS)[number];
-
+    let identity: { name: string; domicile: string; institution: string | null; educationLevel: EducationLevel };
     if (account) {
-      visitorName = account.name;
-      domicile = account.domicile;
-      institution = account.institution ?? "";
-      level = account.educationLevel;
+      identity = account;
     } else {
-      visitorName = readText(body.name);
-      if (!visitorName) return fail(res, 400, "Nama pengunjung wajib diisi.");
-      if (!isPersonName(visitorName)) return fail(res, 400, `Nama pengunjung ${PERSON_NAME_RULE}`);
-      if (visitorName.length > 100) return fail(res, 400, "Nama maksimal 100 karakter.");
-
-      domicile = readText(body.domicile);
-      if (!domicile) return fail(res, 400, "Domisili wajib diisi.");
-      if (domicile.length > 80) return fail(res, 400, "Domisili maksimal 80 karakter.");
-
-      institution = readText(body.institution);
-      if (institution.length > 150) return fail(res, 400, "Institusi maksimal 150 karakter.");
-
-      const requested = body.educationLevel ?? "Umum";
-      if (!isOneOf(requested, EDUCATION_LEVELS)) return fail(res, 400, "Jenjang harus Mahasiswa, Pelajar, atau Umum.");
-      level = requested;
+      const parsed = parseBody(publicVisitSchema, body);
+      if (!parsed.ok) return fail(res, 400, parsed.message);
+      identity = parsed.data;
     }
 
     const visit = await recordCheckIn({
       visitorAccountId: account?.id ?? null,
-      visitorName,
-      domicile,
-      institution: institution || null,
-      educationLevel: level,
+      visitorName: identity.name,
+      domicile: identity.domicile,
+      institution: identity.institution || null,
+      educationLevel: identity.educationLevel,
     });
     return visit.alreadyRecorded
       ? ok(res, visit, { message: "Kunjungan hari ini sudah tercatat." })

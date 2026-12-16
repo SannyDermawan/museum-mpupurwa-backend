@@ -17,13 +17,21 @@ const detailSelect = {
   pdfUrl: true,
 } satisfies Prisma.CollectionSelect;
 
-export const listCollectionRows = (search?: string) =>
+const searchWhere = (search?: string): Prisma.CollectionWhereInput | undefined =>
+  search
+    ? { OR: [{ name: { contains: search } }, { era: { contains: search } }, { material: { contains: search } }] }
+    : undefined;
+
+export const countCollectionRows = (search?: string) => prisma.collection.count({ where: searchWhere(search) });
+
+/** `page` menjadi LIMIT/OFFSET di SQL; tanpa `page` semua baris diambil. */
+export const listCollectionRows = (search: string | undefined, page: { skip?: number; take?: number }) =>
   prisma.collection.findMany({
-    where: search
-      ? { OR: [{ name: { contains: search } }, { era: { contains: search } }, { material: { contains: search } }] }
-      : undefined,
-    select: { id: true, name: true, era: true, material: true, videoUrl: true, pdfUrl: true },
+    where: searchWhere(search),
+    select: { id: true, name: true, era: true, material: true, photoUrl: true, videoUrl: true, pdfUrl: true },
     orderBy: { id: "desc" },
+    skip: page.skip,
+    take: page.take,
   });
 
 /** Semua kolom isi, urut id: dipakai API publik aplikasi mobile. */

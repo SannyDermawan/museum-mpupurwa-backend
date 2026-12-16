@@ -1,13 +1,14 @@
 // Every endpoint answers with the same JSON envelope:
-//   success: { success: true, data, message? }
+//   success: { success: true, data, message?, meta? }   (meta: page information of a list)
 //   error:   { success: false, message }
 
 import type { Response } from "express";
-import type { ApiError, ApiSuccess } from "../types";
+import type { ApiError, ApiSuccess, PageMeta } from "../types";
 
-export function ok<T>(res: Response, data: T, options: { status?: number; message?: string } = {}) {
+export function ok<T>(res: Response, data: T, options: { status?: number; message?: string; meta?: PageMeta } = {}) {
   const body: ApiSuccess<T> = { success: true, data };
   if (options.message) body.message = options.message;
+  if (options.meta) body.meta = options.meta;
   return res.status(options.status ?? 200).json(body);
 }
 

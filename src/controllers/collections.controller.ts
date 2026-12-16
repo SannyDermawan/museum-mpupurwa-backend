@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { bodyAsRecord, isGoogleDriveFileUrl, isOneOf, isYouTubeUrl, readText } from "../lib/validate";
-import { isVercelBlobUrl } from "../services/blob.service";
+import { readPageRequest } from "../lib/pagination";
+import { readText } from "../lib/validate";
 import {
   createCollection,
   deleteCollection,
@@ -8,8 +8,9 @@ import {
   listCollections,
   updateCollection,
 } from "../services/collections.service";
-import { COLLECTION_ERAS, type CollectionWriteInput } from "../types/collections";
 import { fail, ok } from "../utils/response";
+import { collectionSchema } from "../validations/collections";
+import { parseBody } from "../validations/common";
 
 function parsePositiveId(raw: unknown): number | null {
   const text = readText(raw);
@@ -18,83 +19,12 @@ function parsePositiveId(raw: unknown): number | null {
   return Number.isSafeInteger(num) && num > 0 ? num : null;
 }
 
-function isValidPdfUrl(value: string): boolean {
-  if (/\s/.test(value)) return false;
-  return isVercelBlobUrl(value) || isGoogleDriveFileUrl(value);
-}
-
-function validateCollectionBody(rawBody: unknown): { ok: true; data: CollectionWriteInput } | { ok: false; message: string } {
-  const body = bodyAsRecord(rawBody);
-
-  const name = readText(body.name);
-  if (!name) return { ok: false, message: "Nama koleksi wajib diisi." };
-  if (name.length > 150) return { ok: false, message: "Nama koleksi maksimal 150 karakter." };
-
-  const era = body.era;
-  if (!isOneOf(era, COLLECTION_ERAS)) {
-    return { ok: false, message: `Era harus salah satu dari: ${COLLECTION_ERAS.join(", ")}.` };
-  }
-
-  const period = readText(body.period);
-  if (period.length > 80) return { ok: false, message: "Periode maksimal 80 karakter." };
-
-  const origin = readText(body.origin);
-  if (origin.length > 120) return { ok: false, message: "Asal temuan maksimal 120 karakter." };
-
-  const material = readText(body.material);
-  if (material.length > 100) return { ok: false, message: "Bahan maksimal 100 karakter." };
-
-  const dimensions = readText(body.dimensions);
-  if (dimensions.length > 120) return { ok: false, message: "Ukuran maksimal 120 karakter." };
-
-  const meaning = readText(body.meaning);
-
-  const videoUrl = readText(body.videoUrl);
-  if (videoUrl) {
-    if (videoUrl.length > 255) return { ok: false, message: "Link video maksimal 255 karakter." };
-    if (!isYouTubeUrl(videoUrl)) {
-      return { ok: false, message: "Link video harus berupa link YouTube, mis. https://youtu.be/xxxxxxxxxxx." };
-    }
-  }
-
-  const photoUrl = readText(body.photoUrl);
-  if (photoUrl) {
-    if (photoUrl.length > 500) return { ok: false, message: "URL foto maksimal 500 karakter." };
-    if (/\s/.test(photoUrl) || !isVercelBlobUrl(photoUrl)) {
-      return { ok: false, message: "URL foto harus berasal dari Vercel Blob (https)." };
-    }
-  }
-
-  const pdfUrl = readText(body.pdfUrl);
-  if (pdfUrl) {
-    if (pdfUrl.length > 500) return { ok: false, message: "URL PDF maksimal 500 karakter." };
-    if (!isValidPdfUrl(pdfUrl)) {
-      return { ok: false, message: "Link PDF harus berupa link berkas Google Drive atau file yang diunggah." };
-    }
-  }
-
-  return {
-    ok: true,
-    data: {
-      name,
-      era,
-      period: period || null,
-      origin: origin || null,
-      material: material || null,
-      dimensions: dimensions || null,
-      meaning: meaning || null,
-      photoUrl: photoUrl || null,
-      videoUrl: videoUrl || null,
-      pdfUrl: pdfUrl || null,
-    },
-  };
-}
-
+// GET /api/collections?q=ganesha&page=1&limit=10   (all optional)
 export async function getCollections(req: Request, res: Response, next: NextFunction) {
   try {
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
-    const data = await listCollections(q);
-    return ok(res, data);
+    const { items, meta } = await listCollections(q, readPageRequest(req));
+    return ok(res, items, { meta });
   } catch (error) {
     return next(error);
   }
@@ -116,7 +46,7 @@ export async function getCollectionDetail(req: Request, res: Response, next: Nex
 
 export async function postCollection(req: Request, res: Response, next: NextFunction) {
   try {
-    const parsed = validateCollectionBody(req.body);
+    const parsed = parseBody(collectionSchema, req.body);
     if (!parsed.ok) return fail(res, 400, parsed.message);
 
     const created = await createCollection(parsed.data);
@@ -131,7 +61,7 @@ export async function patchCollection(req: Request, res: Response, next: NextFun
     const id = parsePositiveId(req.params.id);
     if (!id) return fail(res, 404, "Koleksi tidak ditemukan.");
 
-    const parsed = validateCollectionBody(req.body);
+    const parsed = parseBody(collectionSchema, req.body);
     if (!parsed.ok) return fail(res, 400, parsed.message);
 
     const updated = await updateCollection(id, parsed.data);

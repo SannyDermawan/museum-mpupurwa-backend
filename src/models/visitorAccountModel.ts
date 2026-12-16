@@ -34,11 +34,15 @@ export type VisitorProfileRecord = Prisma.VisitorAccountGetPayload<{ select: typ
 
 const contactSelect = { id: true, name: true, email: true } satisfies Prisma.VisitorAccountSelect;
 
-export const listVisitors = (search: Prisma.VisitorAccountWhereInput[]) =>
+export const countVisitorRows = (where: Prisma.VisitorAccountWhereInput) => prisma.visitorAccount.count({ where });
+
+export const listVisitors = (where: Prisma.VisitorAccountWhereInput, page: { skip?: number; take?: number }) =>
   prisma.visitorAccount.findMany({
-    where: search.length > 0 ? { OR: search } : undefined,
+    where,
     select: visitorListSelect,
     orderBy: { id: "asc" },
+    skip: page.skip,
+    take: page.take,
   });
 
 export const updateVisitor = (id: string, data: Prisma.VisitorAccountUpdateInput) =>

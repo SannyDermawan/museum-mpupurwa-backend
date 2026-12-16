@@ -1,4 +1,6 @@
+import { paginate, type PageRequest } from "../lib/pagination";
 import {
+  countCollectionRows,
   findCollectionDetail,
   findCollectionFiles,
   insertCollection,
@@ -12,6 +14,7 @@ import type {
   CollectionMediaStatus,
   CollectionWriteInput,
 } from "../types/collections";
+import type { PageMeta } from "../types";
 import { deleteFromBlob } from "./blob.service";
 
 function computeStatusMedia(videoUrl: string | null, pdfUrl: string | null): CollectionMediaStatus {
@@ -23,17 +26,23 @@ function computeStatusMedia(videoUrl: string | null, pdfUrl: string | null): Col
   return "Belum ada video dan PDF";
 }
 
-export async function listCollections(query?: string): Promise<CollectionListItem[]> {
+export async function listCollections(
+  query: string | undefined,
+  request: PageRequest | null,
+): Promise<{ items: CollectionListItem[]; meta: PageMeta }> {
   const q = query?.trim();
-  const rows = await listCollectionRows(q);
+  const { skip, take, meta } = paginate(await countCollectionRows(q), request);
+  const rows = await listCollectionRows(q, { skip, take });
 
-  return rows.map((row) => ({
+  const items = rows.map((row) => ({
     id: row.id,
     name: row.name,
     era: row.era,
     material: row.material,
+    photoUrl: row.photoUrl,
     statusMedia: computeStatusMedia(row.videoUrl, row.pdfUrl),
   }));
+  return { items, meta };
 }
 
 export async function getCollectionById(id: number): Promise<CollectionDetail | null> {

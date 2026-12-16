@@ -4,6 +4,7 @@
 
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { paginate, type PageRequest } from "../lib/pagination";
 import {
   countOtherActiveSuperAdmins,
   findAdminRecord,
@@ -14,12 +15,13 @@ import {
   updateAdmin,
   type AdminRecord,
 } from "../models/adminModel";
-import { listVisitors, removeVisitor, updateVisitor, type VisitorListRecord } from "../models/visitorAccountModel";
+import { countVisitorRows, listVisitors, removeVisitor, updateVisitor, type VisitorListRecord } from "../models/visitorAccountModel";
 import type {
   AdminAccount,
   AdminStatus,
   CreateAdminRequest,
   EducationLevel,
+  PageMeta,
   UpdateAdminRequest,
   UpdateVisitorAccountRequest,
   UserRole,
@@ -83,9 +85,12 @@ function toVisitorAccount({ emailVerifiedAt, ...row }: VisitorListRecord): Visit
   };
 }
 
-/** Optional `query` matches name, phone, email, domicile, institution or education level. */
-export async function listVisitorAccounts(query?: string): Promise<VisitorAccount[]> {
-  const needle = query?.trim();
+/** Optional `query` matches name, phone, email, domicile, institution or education level; `verified` filters on the OTP status. */
+export async function listVisitorAccounts(
+  filter: { query?: string; verified?: boolean },
+  request: PageRequest | null,
+): Promise<{ items: VisitorAccount[]; meta: PageMeta }> {
+  const needle = filter.query?.trim();
   const search: Prisma.VisitorAccountWhereInput[] = needle
     ? [
         { name: { contains: needle } },
@@ -98,7 +103,12 @@ export async function listVisitorAccounts(query?: string): Promise<VisitorAccoun
       ]
     : [];
 
-  return (await listVisitors(search)).map(toVisitorAccount);
+  const where: Prisma.VisitorAccountWhereInput = {
+    ...(search.length > 0 ? { OR: search } : {}),
+    ...(filter.verified === undefined ? {} : { emailVerifiedAt: filter.verified ? { not: null } : null }),
+  };
+  const { skip, take, meta } = paginate(await countVisitorRows(where), request);
+  return { items: (await listVisitors(where, { skip, take })).map(toVisitorAccount), meta };
 }
 
 export async function updateVisitorAccount(id: string, input: UpdateVisitorAccountRequest): Promise<VisitorAccount> {

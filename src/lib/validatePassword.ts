@@ -1,6 +1,8 @@
 // Password strength rules. Used whenever a password is created (new admin accounts), never when logging in.
 
 export const MIN_PASSWORD_LENGTH = 8;
+/** bcrypt only uses the first 72 bytes of a password. */
+export const MAX_PASSWORD_BYTES = 72;
 
 /** Returns an error message for a weak password, or null when it is strong enough. */
 export function validatePassword(password: unknown): string | null {

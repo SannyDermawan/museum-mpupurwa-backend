@@ -18,6 +18,14 @@ export type AdminRecord = Prisma.AdminGetPayload<{ select: typeof adminSelect }>
 /** Lengkap dengan passwordHash: hanya untuk login. */
 export const findAdminByEmailForLogin = (email: string) => prisma.admin.findUnique({ where: { email } });
 
+/** Untuk reset kata sandi: hash lama ikut ditandatangani di tautan (lihat lib/passwordResetToken.ts). */
+export const findAdminSecretById = (id: string) =>
+  prisma.admin.findUnique({ where: { id }, select: { id: true, status: true, passwordHash: true } });
+
+/** Mengganti sandi hanya kalau hash-nya masih `oldHash`, jadi satu tautan tidak bisa dipakai dua kali bersamaan. */
+export const replaceAdminPassword = (id: string, oldHash: string, passwordHash: string) =>
+  prisma.admin.updateMany({ where: { id, passwordHash: oldHash }, data: { passwordHash } });
+
 export const findAdminRecord = (id: string) => prisma.admin.findUnique({ where: { id }, select: adminSelect });
 
 export const touchAdminLastLogin = (id: string) => prisma.admin.update({ where: { id }, data: { lastLoginAt: new Date() } });

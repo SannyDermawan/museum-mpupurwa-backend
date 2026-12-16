@@ -62,7 +62,8 @@ src/
   controllers/      baca request, validasi, panggil service, kirim respons
   routes/           auth, dashboard, visitors, accounts, bookings, collections, uploads, public
   middleware/       authMiddleware, requireRole, requireVisitor, rateLimiter, requestLogger, errorHandler
-  lib/              validate.ts, validatePassword.ts, logger.ts, checkinQr.ts, visitorToken.ts, prisma.ts
+  validations/      skema Zod untuk setiap body request
+  lib/              pagination.ts, passwordResetToken.ts, validate.ts, validatePassword.ts, logger.ts, checkinQr.ts, visitorToken.ts, prisma.ts
   types/            express.d.ts (req.user), tipe API
 prisma/             schema.prisma, migrations/, seed.ts
 ```
@@ -75,14 +76,14 @@ Respons selalu `{ "success": true, "data": ... }` atau `{ "success": false, "mes
 
 | Endpoint | Akses | Keterangan |
 |---|---|---|
-| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/forgot-password` | login dibatasi rate limiter | Sesi cookie `mpu_session` (httpOnly, ditandatangani) |
+| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` | dibatasi rate limiter (kecuali logout dan me) | Sesi cookie `mpu_session` (httpOnly, ditandatangani). Reset: tautan lewat email (Resend), berlaku 30 menit, sekali pakai, memakai `FRONTEND_URL` |
 | `GET /api/dashboard`, `/visitor-trend`, `/booking-status` | login | Ringkasan dashboard |
 | `GET /api/visitors/today` | login | Check-in hari ini |
 | `GET /api/visitors/checkin-qr` | login | Isi QR check-in hari ini (ditampilkan di halaman Pengunjung Hari Ini) |
-| `/api/accounts/visitors` | login | Daftar, ubah, hapus akun pengunjung |
+| `/api/accounts/visitors` | login | Daftar (`?q=&verified=true\|false&page=&limit=`), ubah, hapus akun pengunjung |
 | `/api/accounts/admins` | **Super Admin** | Daftar, tambah, ubah, hapus admin (email dobel 409) |
-| `/api/bookings` | login | Daftar booking dan ubah status |
-| `/api/collections` | login | CRUD koleksi (file lama di Vercel Blob ikut dihapus) |
+| `/api/bookings` | login | Daftar (`?q=&status=&page=&limit=`), `GET /counts` (jumlah per status), dan ubah status |
+| `/api/collections` | login | CRUD koleksi, daftar dengan `?q=&page=&limit=` (file lama di Vercel Blob ikut dihapus) |
 | `POST /api/uploads` | login | multipart `file` + `kind` (`foto` JPG/PNG dan `dokumen` PDF, masing-masing maks 4 MB (batas request Vercel 4,5 MB)), mengembalikan URL Vercel Blob |
 
 ### API publik untuk aplikasi mobile (`/api/public`, tanpa cookie admin)

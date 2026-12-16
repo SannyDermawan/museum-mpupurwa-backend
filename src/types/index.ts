@@ -2,10 +2,20 @@
 // These mirror frontend/types/index.ts: when you change a response shape here,
 // change it there too (they are the API contract between the two apps).
 
+/** Added to list endpoints: which page this is and how many rows match in total. */
+export type PageMeta = {
+  page: number;
+  limit: number;
+  /** Rows that match the search and filter, over all pages */
+  total: number;
+  totalPages: number;
+};
+
 export type ApiSuccess<T> = {
   success: true;
   data: T;
   message?: string;
+  meta?: PageMeta;
 };
 
 export type ApiError = {

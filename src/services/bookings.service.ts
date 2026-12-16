@@ -1,5 +1,13 @@
 import type { BookingStatus } from "@prisma/client";
-import { listAllBookings, updateBookingStatus } from "../models/bookingModel";
+import { paginate, type PageRequest } from "../lib/pagination";
+import {
+  countBookings,
+  groupBookingsByStatus,
+  listBookingRows,
+  updateBookingStatus,
+  type BookingFilter,
+} from "../models/bookingModel";
+import type { BookingStatusCounts } from "../types";
 
 export const BOOKING_STATUSES = ["pending", "confirmed", "completed", "rejected"] as const;
 
@@ -40,8 +48,16 @@ function mapBooking(row: BookingRow) {
   };
 }
 
-export async function listBookings() {
-  return (await listAllBookings()).map(mapBooking);
+export async function listBookings(filter: BookingFilter, request: PageRequest | null) {
+  const { skip, take, meta } = paginate(await countBookings(filter), request);
+  const rows = await listBookingRows(filter, { skip, take });
+  return { items: rows.map(mapBooking), meta };
+}
+
+export async function countBookingsPerStatus(): Promise<BookingStatusCounts> {
+  const counts: BookingStatusCounts = { confirmed: 0, pending: 0, completed: 0, rejected: 0 };
+  for (const row of await groupBookingsByStatus()) counts[row.status] = row._count._all;
+  return counts;
 }
 
 export async function changeBookingStatus(id: string, status: BookingStatus) {
